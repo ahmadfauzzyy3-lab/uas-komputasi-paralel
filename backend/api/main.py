@@ -7,7 +7,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 import database
+from broker import close_broker
+from routes.report import router as report_router
 from routes.resource import router as resource_router
+from routes.transaction import router as transaction_router
 
 log = logging.getLogger("uvicorn.error")
 
@@ -18,11 +21,14 @@ async def lifespan(app: FastAPI):
     await database.connect_db()
     await database.init_db()
     yield
+    await close_broker()
     await database.close_db()
 
 
 app = FastAPI(title="API Naila Residence - UAS KPT", version="2.0.0", lifespan=lifespan)
 app.include_router(resource_router)
+app.include_router(transaction_router)
+app.include_router(report_router)
 
 
 # Database mati atau tidak bisa dihubungi -> 503, bukan 500
