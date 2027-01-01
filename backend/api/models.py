@@ -1,4 +1,6 @@
 # Skema Pydantic untuk validasi request dan response
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 
@@ -12,3 +14,17 @@ class ResourceCreate(BaseModel):
 
 class ResourceResponse(ResourceCreate):
     id: int
+
+
+class TransactionCreate(BaseModel):
+    house_id: int = Field(..., ge=1, le=2_147_483_647, examples=[1])
+    jumlah_unit: int = Field(..., gt=0, le=100_000, examples=[1])
+
+
+class TransactionResponse(BaseModel):
+    id: int
+    house_id: int
+    jumlah_unit: int
+    status: str
+    created_at: datetime
+    updated_at: datetime

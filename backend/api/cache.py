@@ -12,6 +12,8 @@ log = logging.getLogger("uvicorn.error")
 
 TTL = int(os.getenv("CACHE_TTL", "60"))  # masa berlaku cache dalam detik
 ENABLED = os.getenv("CACHE_ENABLED", "true").lower() == "true"  # dimatikan saat benchmark
+RATE_LIMIT = int(os.getenv("RATE_LIMIT", "10"))  # jumlah request ...
+RATE_WINDOW = int(os.getenv("RATE_WINDOW", "10"))  # ... per sekian detik, per IP
 
 # Timeout pendek dan tanpa retry supaya request tidak lama menunggu saat Redis mati
 client = redis.from_url(
@@ -53,3 +55,19 @@ async def invalidate_resource(resource_id: int | None = None) -> None:
             await client.delete(*keys)
     except (RedisError, OSError) as exc:
         log.warning("Gagal menghapus cache: %s", exc)
+
+
+async def rate_limit(ip: str) -> int:
+    # Mengembalikan 0 kalau boleh lewat, atau sisa detik tunggu kalau melebihi batas
+    key = f"rate:{ip}"
+    try:
+        async with client.pipeline(transaction=True) as pipe:
+            pipe.set(key, 0, ex=RATE_WINDOW, nx=True)
+            pipe.incr(key)
+            pipe.ttl(key)
+            _, jumlah, sisa = await pipe.execute()
+    except (RedisError, OSError) as exc:
+        # Redis mati: request tetap dilayani (pembatasan sementara tidak aktif)
+        log.warning("Rate limiter tidak aktif karena Redis tidak tersedia: %s", exc)
+        return 0
+    return max(sisa, 1) if jumlah > RATE_LIMIT else 0
